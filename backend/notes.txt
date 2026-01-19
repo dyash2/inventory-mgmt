@@ -1,0 +1,85 @@
+Business Logic
+
+Phase A: Procurement
+Purpose: Bringing raw materials into inventory.
+Status: ✅ Completed
+Key Action: GRN logic adds stock quantities and accounts for damaged or rejected items.
+
+Phase B: Production
+Purpose: Converting raw materials into finished goods.
+Status: ✅ Completed
+Key Action: BOM logic performs multi-material deduction based on production requirements.
+
+Phase C: Packaging
+Purpose: Converting bulk items into packaged units.
+Status: ✅ Completed
+Key Action: Unit conversion logic (e.g., 50 individual items are converted into 1 box).
+
+Phase D: Dispatch
+Purpose: Delivering finished goods to customers.
+Status: ✅ Completed
+Key Action: Sales logic performs the final inventory deduction.
+
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+Detailed Controller Explanation
+1. Procurement Controller (processGRN)
+This code handles the Goods Received Note.
+
+The Logic: When a shipment arrives, we don't just trust the number on the paper. We check for quality.
+
+How it works: * It finds the Purchase Order (PO) to verify what was expected.
+
+It splits the incoming quantity: Good items go into stockQuantity, and broken items go into rejectedStock.
+
+It uses $inc (Increment). This is vital because if you have 10 sticks and receive 90, $inc makes it 100. If you used $set, it would overwrite the 10 and leave you with only 90.
+
+-----------------------------------------------------
+2. Production Controller (completeProduction)
+This is the "Heart" of the app. It manages the Bill of Materials (BOM).
+
+The Logic: Producing 1 finished item requires a "Recipe" of multiple raw materials.
+
+How it works:
+
+Validation: First, it loops through the recipe. If you want to make 100 brooms but don't have enough wire, the code "throws an error" and stops. This prevents "phantom inventory" (negative numbers).
+
+The Multi-Deduction: It uses Promise.all and .map(). This allows the server to tell the database: "Deduct sticks, deduct wire, and deduct nails" all at the exact same time.
+
+The Addition: Only after the raw materials are successfully removed does it add the finished "Broom" to the stock.
+
+
+-----------------------------------------------------
+3. Packaging Controller (packItems)
+This handles Unit Conversion. Usually, factories don't sell 1 broom; they sell 1 carton of 50 brooms.
+
+The Logic: It transforms one SKU (Stock Keeping Unit) into another.
+
+How it works:
+
+It looks at the packagingRatio (e.g., 50).
+
+It calculates how many loose brooms are needed for the requested number of cartons.
+
+It performs a Triple Update:
+
+Reduces Loose Brooms.
+
+Reduces Cardboard Boxes (packaging material).
+
+Increases Packaged Cartons.
+
+
+------------------------------------------------------
+4. Sales/Dispatch Controller (dispatchOrder)
+The final exit point for the product.
+
+The Logic: Removing the final sellable product from the warehouse.
+
+How it works:
+
+It checks if you actually have the cartons in stock.
+
+It subtracts the quantity from stockQuantity.
+
+In a full-scale app, this is where you would trigger the generation of an Invoice or a Delivery Challan (shipping document).
